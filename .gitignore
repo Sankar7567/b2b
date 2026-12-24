@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+credentials.json
+client_secret*.json
+token.json
+*oauth*.json
+*.pem
+*.key
+
+# Local database, exports, cache, and logs
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite
+data/*.sqlite3
+data/exports/
+data/cache/
+data/backups/
+logs/*.log
+logs/*.jsonl
+
+# Test / IDE
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.vscode/
+.idea/
+.DS_Store

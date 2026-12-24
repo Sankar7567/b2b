@@ -1,0 +1,5 @@
+# Optional Gmail API OAuth integration dependencies.
+# Install only if you want RADAR to create Gmail drafts or send approved emails via Gmail API:
+#   pip install -r requirements-gmail.txt
+google-api-python-client>=2.140,<3.0
+google-auth-oauthlib>=1.2,<2.0
