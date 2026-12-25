@@ -1,0 +1,61 @@
+{
+  "key": "e_commerce",
+  "name": "E-commerce",
+  "description": "Online stores, direct-to-consumer brands, and marketplace sellers.",
+  "sub_industries": [
+    "Direct-to-Consumer Brands",
+    "Online Retail Stores",
+    "Marketplace Sellers",
+    "Niche Product Brands",
+    "Handmade & Artisan Stores",
+    "Subscription Commerce"
+  ],
+  "discovery_keywords": [
+    "ecommerce", "e-commerce", "online store", "d2c brand", "direct to consumer",
+    "marketplace seller", "online shop", "handmade store", "artisan products",
+    "subscription box", "digital storefront"
+  ],
+  "business_categories": [
+    "E-commerce", "Online Retail", "Direct-to-Consumer", "Marketplace"
+  ],
+  "research_questions": [
+    "What products does the business sell online and in which categories?",
+    "Where does the business ship or operate from?",
+    "How are customer orders and support enquiries handled?",
+    "What contact channels (email, phone, contact form, WhatsApp) are publicly listed?",
+    "Are product catalogues, pricing, or shipping policies published online?"
+  ],
+  "operational_problems": [
+    "Customer orders and support enquiries across website, marketplaces, and social media are not centralised.",
+    "Follow-ups on abandoned carts and post-purchase queries are manual.",
+    "No reminders for order status updates, returns, or reorder prompts.",
+    "No centralised view of customers, orders, and repeat purchase behaviour."
+  ],
+  "services_offered": [
+    "Customer order and support enquiry management tracker",
+    "Lead and order capture from online stores and marketplaces",
+    "Order status, return, and reorder reminder system",
+    "Simple dashboard for orders, customers, and repeat purchases"
+  ],
+  "outreach_instructions": [
+    "Reference the product categories and online presence observed on the website.",
+    "Mention the business's operating region or shipping locations.",
+    "Focus on the operational usefulness of organised order and support follow-ups.",
+    "Keep the tone professional, natural, concise and persuasive.",
+    "Never fabricate sales figures, customer counts, reviews, or order volumes.",
+    "Include a plain-text opt-out line."
+  ],
+  "qualification_rules": {
+    "in_scope_keywords": ["ecommerce", "e-commerce", "online store", "d2c", "marketplace", "online shop", "handmade", "subscription"],
+    "out_of_scope_keywords": ["coaching", "school", "hospital", "bank", "government", "real estate"],
+    "manual_review_threshold": null,
+    "score_weights": {
+      "has_public_email": 25,
+      "has_website": 20,
+      "contact_form_observed": 20,
+      "product_catalogue_observed": 15,
+      "location_match": 10,
+      "contact_channels_listed": 10
+    }
+  }
+}

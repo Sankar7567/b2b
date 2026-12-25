@@ -11,6 +11,7 @@ from radar.integrations.llm_base import (
     load_research_prompt_template,
     wrap_untrusted_content,
 )
+from radar.industry.profiles import IndustryProfile
 from radar.models import ResearchStatus
 from radar.research.extractor import (
     ExtractedInsight,
@@ -69,14 +70,26 @@ def research_lead(
     *,
     llm_provider: LLMProvider | None = None,
     use_cache: bool = True,
+    industry_profile: IndustryProfile | None = None,
 ) -> ResearchResult:
     """Research one lead's official website and persist sourced evidence records.
 
     Never crashes the caller when a site fails, blocks crawling, or lacks a URL.
+
+    If ``industry_profile`` is supplied, the research prioritises pages and
+    observations relevant to that industry while preserving source-backed
+    evidence and confidence levels.
     """
+    from radar.industry.profiles import profile_for_key
+
     lead = repo.get_lead(lead_id)
     if not lead:
         raise ValueError(f"Lead #{lead_id} not found.")
+
+    if industry_profile is None:
+        industry_profile = profile_for_key(
+            None, lead.get("industry_profile") or None
+        )
 
     website = (lead.get("website") or "").strip()
     if not website:
@@ -108,6 +121,7 @@ def research_lead(
     records_to_store: list[dict[str, object]] = []
     all_insights: list[ExtractedInsight] = []
     discovered_emails: list[str] = []
+    email_sources: dict[str, str] = {}
     discovered_phones: list[str] = []
 
     home_fetch = fetcher.fetch(website, use_cache=use_cache)
@@ -140,7 +154,10 @@ def research_lead(
     result.pages_fetched += 1
     if home_fetch.from_cache:
         result.used_cache_pages += 1
-    discovered_emails.extend(home_parsed.emails)
+    for em in home_parsed.emails:
+        if em not in email_sources:
+            email_sources[em] = home_fetch.final_url
+            discovered_emails.append(em)
     discovered_phones.extend(home_parsed.phones)
 
     records_to_store.append(
@@ -160,9 +177,33 @@ def research_lead(
     all_insights.extend(home_insights)
 
     max_extra = max(0, fetcher.config.max_pages_per_site - 1)
-    extra_targets = select_priority_links(
-        home_fetch.final_url, home_parsed.links, max_additional_pages=max_extra
+    extra_targets = list(
+        select_priority_links(
+            home_fetch.final_url, home_parsed.links, max_additional_pages=max_extra
+        )
     )
+    # Add standard permitted public contact/admissions paths as fallback when
+    # homepage navigation lacks explicit links (e.g. JS menus) and budget remains.
+    # Only when the homepage exposes no links at all — never when links already exist.
+    if not extra_targets:
+        from urllib.parse import urljoin, urlsplit
+
+        parsed_home = urlsplit(home_fetch.final_url)
+        base_origin = f"{parsed_home.scheme}://{parsed_home.netloc}/"
+        existing_urls = {home_fetch.final_url.rstrip("/")} | {u.rstrip("/") for _, u in extra_targets}
+        fallback_paths = (
+            ("contact", "contact"),
+            ("contact", "contact-us"),
+            ("admissions", "admissions"),
+            ("about", "about-us"),
+        )
+        for kind, rel_path in fallback_paths:
+            if len(extra_targets) >= max_extra:
+                break
+            candidate_url = urljoin(base_origin, rel_path)
+            if candidate_url.rstrip("/") not in existing_urls:
+                extra_targets.append((kind, candidate_url))
+                existing_urls.add(candidate_url.rstrip("/"))
 
     for page_kind, target_url in extra_targets:
         fetch_res = fetcher.fetch(target_url, use_cache=use_cache)
@@ -176,7 +217,10 @@ def research_lead(
         result.pages_fetched += 1
         if fetch_res.from_cache:
             result.used_cache_pages += 1
-        discovered_emails.extend(parsed.emails)
+        for em in parsed.emails:
+            if em not in email_sources:
+                email_sources[em] = fetch_res.final_url
+                discovered_emails.append(em)
         discovered_phones.extend(parsed.phones)
 
         records_to_store.append(
@@ -274,9 +318,29 @@ def research_lead(
         "last_researched_at": utc_now_iso(),
         "last_research_error": "; ".join(result.errors[:3]),
     }
-    # Fill blank public contact fields only when directly observed on the official site.
-    if not (lead.get("public_email") or "").strip() and discovered_emails:
-        lead_updates["public_email"] = discovered_emails[0]
+    # Fill blank public contact fields or confirm existing emails ONLY when directly observed on official site.
+    existing_email = (lead.get("public_email") or "").strip().lower()
+    lead_domain = (lead.get("domain") or "").strip().lower()
+    if discovered_emails:
+        # Prefer email matching the lead's official website domain, then admissions/info/contact prefixes.
+        def _email_rank(addr: str) -> tuple[int, int]:
+            dom = addr.rsplit("@", 1)[-1].lower()
+            same_dom = 0 if (lead_domain and (dom == lead_domain or dom.endswith(f".{lead_domain}"))) else 1
+            local = addr.split("@", 1)[0].lower()
+            pref = 0 if local.startswith(("admissions", "admission", "info", "contact", "enquiry", "enquiries", "office", "admin", "hello", "desk")) else 1
+            return (same_dom, pref)
+
+        best_email = sorted(discovered_emails, key=_email_rank)[0]
+        if existing_email and existing_email in email_sources:
+            lead_updates["contact_verification_status"] = "verified_website_page"
+            lead_updates["email_source_url"] = email_sources[existing_email]
+        elif not existing_email:
+            lead_updates["public_email"] = best_email
+            lead_updates["contact_verification_status"] = "verified_website_page"
+            lead_updates["email_source_url"] = email_sources[best_email]
+    elif not existing_email:
+        lead_updates["contact_verification_status"] = "missing"
+
     if not (lead.get("public_phone") or "").strip() and discovered_phones:
         lead_updates["public_phone"] = discovered_phones[0]
 

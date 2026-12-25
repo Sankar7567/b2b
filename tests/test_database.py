@@ -16,7 +16,7 @@ def test_database_initializes_all_tables_and_idempotent_migrations(tmp_path: Pat
     db_path = tmp_path / "radar.db"
     db = Database(db_path)
     applied_first = db.initialize()
-    assert applied_first == [1]
+    assert applied_first == [1, 2, 3, 4]
 
     # Re-running initialization must be a no-op.
     applied_second = db.initialize()
@@ -41,6 +41,8 @@ def test_database_initializes_all_tables_and_idempotent_migrations(tmp_path: Pat
         "follow_ups",
         "http_cache",
         "settings",
+        "email_campaigns",
+        "campaign_recipients",
     }
     assert expected.issubset(tables)
 

@@ -1,4 +1,4 @@
-"""Lead Discovery page: CSV import + mapping, manual entry, duplicate review, search/export."""
+"""Lead Discovery page: public OSM discovery, CSV import/export, manual entry, duplicate review."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import streamlit as st
 
 from dashboard.context import AppContext
 from dashboard.theme import page_header
+from radar.config import PROJECT_ROOT
+from radar.discovery.base import DiscoveryQuery
 from radar.discovery.csv_importer import (
     LEAD_FIELDS,
     build_column_mapping,
@@ -17,41 +19,256 @@ from radar.discovery.csv_importer import (
 )
 from radar.discovery.deduplication import resolve_duplicate_review
 from radar.discovery.manual_import import create_single_lead
+from radar.discovery.coordinator import DiscoveryCoordinator, DiscoveryConfig
+from radar.discovery.osm_discovery import (
+    DEFAULT_KEYWORDS,
+    DEFAULT_TARGET_STATES,
+    STATE_TO_CITIES,
+    OSMDiscoveryProvider,
+    discover_and_import_leads,
+)
+from radar.industry.profiles import (
+    DEFAULT_PROFILES,
+    load_industry_profiles,
+    profile_for_key,
+)
 
 
 def render_leads(ctx: AppContext) -> None:
     page_header(
         "Lead discovery",
-        "Import leads from CSV with validation, add prospects manually, review ambiguous duplicates, and export filtered lists.",
+        "Discover real coaching & training institutes from public OpenStreetMap sources, filter by qualification & contact verification, import CSVs, and export prospects.",
     )
 
-    tab_browse, tab_csv, tab_manual, tab_dups = st.tabs(
-        ["Search & export", "CSV import", "Add lead manually", "Duplicate review queue"]
+    tab_public, tab_browse, tab_csv, tab_manual, tab_dups = st.tabs(
+        [
+            "Public discovery",
+            "Search & export",
+            "CSV import",
+            "Add lead manually",
+            "Duplicate review queue",
+        ]
     )
 
     campaigns = ctx.repo.list_campaigns()
     camp_options = {"(No campaign)": None} | {f"{c['name']} (#{c['id']})": int(c["id"]) for c in campaigns}
 
     # ------------------------------------------------------------------
-    # Tab 1: Search, Filter & Export
+    # Tab 1: Automated Public Lead Discovery (OpenStreetMap Overpass + Photon)
+    # ------------------------------------------------------------------
+    with tab_public:
+        st.markdown(
+            "Discovers real businesses from free, unauthenticated public **OpenStreetMap** APIs "
+            "(Overpass API & Photon POI search). No search-engine scraping, no CAPTCHA bypass, "
+            "and no guessed email addresses."
+        )
+        all_states = sorted(STATE_TO_CITIES.keys())
+        default_states = [s for s in DEFAULT_TARGET_STATES if s in all_states]
+
+        p1, p2 = st.columns(2)
+        with p1:
+            profiles = load_industry_profiles()
+            profile_keys = list(profiles.keys())
+            default_profile_key = (
+                ctx.sender_profile.default_industry
+                if ctx.sender_profile.default_industry in profile_keys
+                else "education_coaching"
+            )
+            disc_profile_key = st.selectbox(
+                "Industry profile",
+                options=profile_keys,
+                format_func=lambda k: profiles[k].name,
+                index=profile_keys.index(default_profile_key),
+                key="pub_disc_profile",
+            )
+            disc_profile = profiles[disc_profile_key]
+            disc_industry = st.text_input(
+                "Target industry",
+                value=disc_profile.name,
+                key="pub_disc_industry",
+            )
+            disc_keywords_default = ", ".join(
+                disc_profile.discovery_keywords or DEFAULT_KEYWORDS
+            )
+            selected_states = st.multiselect(
+                "States (configurable for national expansion)",
+                options=all_states,
+                default=default_states,
+                key="pub_disc_states",
+            )
+            available_cities = [
+                city for s in selected_states for city in STATE_TO_CITIES.get(s, [])
+            ]
+            default_cities = [
+                c for c in ("Hyderabad", "Visakhapatnam", "Vijayawada", "Guntur", "Tirupati")
+                if c in available_cities
+            ] or available_cities[:3]
+            selected_cities = st.multiselect(
+                "Cities",
+                options=available_cities,
+                default=default_cities,
+                key="pub_disc_cities",
+            )
+
+        with p2:
+            disc_keywords = st.text_area(
+                "Business keywords (comma-separated)",
+                value=disc_keywords_default,
+                height=90,
+                key="pub_disc_keywords",
+            )
+            max_prospects = st.slider(
+                "Maximum prospects to collect",
+                min_value=5,
+                max_value=100,
+                value=30,
+                step=5,
+                key="pub_disc_max",
+            )
+            prioritize_contacts = st.checkbox(
+                "Prioritise businesses with websites & publicly listed email addresses",
+                value=True,
+                key="pub_disc_prio",
+            )
+            auto_research = st.checkbox(
+                "Auto-research official websites (robots.txt safe; extracts verified emails & courses)",
+                value=True,
+                key="pub_disc_research",
+            )
+            disc_camp = st.selectbox(
+                "Assign discovered leads to campaign",
+                list(camp_options.keys()),
+                key="pub_disc_camp",
+            )
+
+        if st.button(
+            "Run public discovery",
+            type="primary",
+            disabled=not bool(selected_cities),
+            key="run_pub_disc_btn",
+        ):
+            kw_list = [k.strip() for k in disc_keywords.split(",") if k.strip()]
+            status_box = st.empty()
+            with st.spinner("Searching public OpenStreetMap sources..."):
+                report = discover_and_import_leads(
+                    ctx.repo,
+                    cities=selected_cities,
+                    industry=disc_industry.strip() or disc_profile.name,
+                    sub_industry="",
+                    keywords=kw_list,
+                    max_prospects=int(max_prospects),
+                    prioritize_websites_and_emails=prioritize_contacts,
+                    auto_research_websites=auto_research,
+                    research_config=ctx.config.research,
+                    campaign_id=camp_options[disc_camp],
+                    industry_profile=disc_profile_key,
+                    business_category=disc_profile.business_categories[0]
+                    if disc_profile.business_categories
+                    else "",
+                    progress_cb=lambda msg: status_box.caption(msg),
+                )
+            status_box.empty()
+            st.session_state["last_pub_discovery"] = report
+
+        pub_report = st.session_state.get("last_pub_discovery")
+        if pub_report is not None:
+            st.subheader("Last public discovery run")
+            m = st.columns(5)
+            m[0].metric("Discovered", pub_report.discovered)
+            m[1].metric("Newly imported", pub_report.imported)
+            m[2].metric("Duplicates skipped", pub_report.duplicates_skipped)
+            m[3].metric("Websites researched", pub_report.researched)
+            m[4].metric("Verified emails", pub_report.verified_emails_found)
+            if pub_report.errors:
+                with st.expander(f"Source warnings ({len(pub_report.errors)})", expanded=False):
+                    for err in pub_report.errors[:20]:
+                        st.warning(err)
+
+        st.markdown("---")
+        real_leads_now = ctx.repo.list_leads(include_demo=False, limit=1000)
+        no_email_leads = [l for l in real_leads_now if not (l.get("public_email") or "").strip()]
+        st.caption(
+            f"Real (non-demo) businesses in database: **{len(real_leads_now)}** "
+            f"({len(real_leads_now) - len(no_email_leads)} with email, {len(no_email_leads)} without email)."
+        )
+        c_save_csv, c_dl_csv, c_dl_no_email = st.columns([1.6, 1.3, 1.3])
+        if c_save_csv.button("Save real leads & no-email CSVs", disabled=not real_leads_now):
+            csv_text = export_leads_to_csv(real_leads_now)
+            out_path = PROJECT_ROOT / "data" / "discovered_leads.csv"
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(csv_text, encoding="utf-8")
+            no_email_path = PROJECT_ROOT / "data" / "leads_without_email.csv"
+            no_email_path.write_text(export_leads_to_csv(no_email_leads), encoding="utf-8")
+            st.success(
+                f"Exported {len(real_leads_now)} real lead(s) to `{out_path}` "
+                f"and {len(no_email_leads)} without email to `{no_email_path}`."
+            )
+        if real_leads_now:
+            c_dl_csv.download_button(
+                "Download discovered_leads.csv",
+                data=export_leads_to_csv(real_leads_now).encode("utf-8"),
+                file_name="discovered_leads.csv",
+                mime="text/csv",
+                key="dl_pub_discovered_csv",
+            )
+        if no_email_leads:
+            c_dl_no_email.download_button(
+                "Download leads_without_email.csv",
+                data=export_leads_to_csv(no_email_leads).encode("utf-8"),
+                file_name="leads_without_email.csv",
+                mime="text/csv",
+                key="dl_no_email_csv",
+            )
+
+    # ------------------------------------------------------------------
+    # Tab 2: Search, Filter & Export
     # ------------------------------------------------------------------
     with tab_browse:
-        c1, c2, c3, c4 = st.columns([2.2, 1.4, 1.4, 1.4])
+        c1, c2, c3, c4 = st.columns([2.0, 1.2, 1.2, 1.2])
         with c1:
-            search = st.text_input("Search name, domain, email, city", key="leads_search")
+            search = st.text_input("Search name, domain, email", key="leads_search")
         with c2:
-            location = st.text_input("Location filter (city/state)", key="leads_loc")
+            city_filter = st.text_input("City", key="leads_city")
         with c3:
-            industry = st.text_input("Industry filter", key="leads_ind")
+            state_filter = st.text_input("State", key="leads_state")
         with c4:
-            include_demo = st.checkbox("Include demo leads", value=True, key="leads_inc_demo")
+            industry = st.text_input("Industry / category", key="leads_ind")
 
-        c5, c6, c7 = st.columns([1.6, 1.4, 1.4])
+        c5, c6, c7, c8 = st.columns([1.3, 1.3, 1.4, 1.0])
         with c5:
-            camp_choice = st.selectbox("Campaign", list(camp_options.keys()), key="leads_camp_filter")
+            priority_filter = st.multiselect(
+                "Priority tier",
+                options=["HIGH", "MEDIUM", "LOW"],
+                default=[],
+                key="leads_prio_filter",
+            )
         with c6:
-            min_score = st.slider("Minimum score", 0, 100, 0, key="leads_min_score")
+            email_avail = st.selectbox(
+                "Email availability",
+                ["all", "with_email", "without_email"],
+                format_func=lambda v: {
+                    "all": "All leads",
+                    "with_email": "Has email",
+                    "without_email": "No email (manual review)",
+                }[v],
+                key="leads_email_avail",
+            )
         with c7:
+            verif_filter = st.multiselect(
+                "Contact verification",
+                options=["verified_website_page", "listed_public_source", "unverified_manual", "missing"],
+                default=[],
+                key="leads_verif_filter",
+            )
+        with c8:
+            include_demo = st.checkbox("Include demo", value=False, key="leads_inc_demo")
+
+        c9, c10, c11 = st.columns([1.6, 1.4, 1.4])
+        with c9:
+            camp_choice = st.selectbox("Campaign", list(camp_options.keys()), key="leads_camp_filter")
+        with c10:
+            min_score = st.slider("Minimum score", 0, 100, 0, key="leads_min_score")
+        with c11:
             research_filter = st.selectbox(
                 "Research status",
                 ["", "NOT_STARTED", "COMPLETED", "PARTIAL", "BLOCKED_ROBOTS", "FAILED", "NO_WEBSITE"],
@@ -61,12 +278,17 @@ def render_leads(ctx: AppContext) -> None:
 
         leads = ctx.repo.list_leads(
             search=search,
-            location=location,
+            city=city_filter,
+            state=state_filter,
             industry=industry,
+            priority_tiers=priority_filter or None,
+            verification_statuses=verif_filter or None,
+            has_email=email_avail,
             campaign_id=camp_options[camp_choice],
             min_score=min_score,
             include_demo=include_demo,
             research_status=research_filter,
+            limit=1000,
         )
 
         st.caption(f"Showing **{len(leads)}** lead(s).")
@@ -77,16 +299,19 @@ def render_leads(ctx: AppContext) -> None:
                 "sub_industry",
                 "city",
                 "state",
-                "domain",
+                "website",
                 "public_email",
+                "public_phone",
+                "contact_verification_status",
+                "priority_tier",
                 "qualification_score",
-                "qualification_status",
                 "lifecycle_status",
-                "research_status",
+                "source_type",
                 "is_demo",
             ]
             df = pd.DataFrame(leads)
-            st.dataframe(df[display_cols], width="stretch", hide_index=True)
+            existing_cols = [c for c in display_cols if c in df.columns]
+            st.dataframe(df[existing_cols], width="stretch", hide_index=True)
 
             csv_bytes = export_leads_to_csv(leads).encode("utf-8")
             st.download_button(
@@ -100,7 +325,7 @@ def render_leads(ctx: AppContext) -> None:
             st.info("No leads match the current filters.")
 
     # ------------------------------------------------------------------
-    # Tab 2: CSV Import with Column Mapping & Preview
+    # Tab 3: CSV Import with Column Mapping & Preview
     # ------------------------------------------------------------------
     with tab_csv:
         st.markdown(
@@ -188,7 +413,7 @@ def render_leads(ctx: AppContext) -> None:
                 st.dataframe(pd.DataFrame(row_dicts), width="stretch", hide_index=True)
 
     # ------------------------------------------------------------------
-    # Tab 3: Manual Lead Creation
+    # Tab 4: Manual Lead Creation
     # ------------------------------------------------------------------
     with tab_manual:
         with st.form("manual_lead_form", clear_on_submit=False):
@@ -251,7 +476,7 @@ def render_leads(ctx: AppContext) -> None:
                 )
 
     # ------------------------------------------------------------------
-    # Tab 4: Duplicate Review Queue
+    # Tab 5: Duplicate Review Queue
     # ------------------------------------------------------------------
     with tab_dups:
         pending = ctx.repo.list_duplicate_reviews(status="pending")

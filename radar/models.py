@@ -138,6 +138,7 @@ class ScoreBreakdown(BaseModel):
     total_score: int
     max_total_score: int
     category: str
+    priority_tier: str = "LOW"
     dimensions: list[DimensionScore]
     needs_manual_review: bool = False
     manual_review_reason: str = ""

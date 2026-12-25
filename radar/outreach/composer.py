@@ -18,6 +18,7 @@ from radar.integrations.email_base import (
 from radar.integrations.llm_base import LLMProvider, NullLLMProvider, wrap_untrusted_content
 from radar.models import LifecycleStatus, OutreachStatus, SenderProfile
 from radar.outreach.templates import GeneratedDraft, OutreachPackage, build_deterministic_package
+from radar.industry.profiles import IndustryProfile
 from radar.outreach.validator import ValidationReport, validate_outreach_message
 from radar.utils.normalization import normalize_email, utc_now_iso
 
@@ -81,12 +82,20 @@ def generate_outreach_variants(
     *,
     llm_provider: LLMProvider | None = None,
     use_llm: bool = False,
+    industry_profile: IndustryProfile | None = None,
+    service_offer: str = "",
 ) -> OutreachPackage:
     lead = repo.get_lead(lead_id)
     if not lead:
         raise ValueError(f"Lead #{lead_id} not found.")
     records = repo.list_research_records(lead_id)
-    package = build_deterministic_package(lead, records, sender)
+    package = build_deterministic_package(
+        lead,
+        records,
+        sender,
+        industry_profile=industry_profile,
+        service_offer=service_offer,
+    )
 
     active_llm = llm_provider or NullLLMProvider()
     if use_llm and active_llm.is_configured:
@@ -105,9 +114,22 @@ def generate_and_store_draft(
     subject_override: str = "",
     llm_provider: LLMProvider | None = None,
     use_llm: bool = False,
+    industry_profile: str | None = None,
+    service_offer: str = "",
 ) -> tuple[int, ValidationReport]:
+    from radar.industry.profiles import profile_for_key
+
+    profile = None
+    if industry_profile:
+        profile = profile_for_key(None, industry_profile)
     package = generate_outreach_variants(
-        repo, lead_id, sender, llm_provider=llm_provider, use_llm=use_llm
+        repo,
+        lead_id,
+        sender,
+        llm_provider=llm_provider,
+        use_llm=use_llm,
+        industry_profile=profile,
+        service_offer=service_offer,
     )
     chosen = package.variants.get(variant) or package.variants["standard"]
     subject = subject_override.strip() or chosen.subject

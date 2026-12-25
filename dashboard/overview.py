@@ -105,40 +105,67 @@ def render_overview(ctx: AppContext) -> None:
 
     metrics = compute_overview_metrics(ctx.repo, include_demo=include_demo)
 
-    # Row 1: Discovery & Outreach prep
+    # Row 1: Pipeline readiness (broad in-scope outreach — scores are sorting aids, not predictions)
     r1 = st.columns(5)
     with r1[0]:
-        render_kpi_card("Total discovered leads", metrics["total_leads"])
+        render_kpi_card("Businesses discovered", metrics["total_leads"])
     with r1[1]:
         render_kpi_card(
-            "Qualified leads",
-            metrics["qualified_leads"],
-            f"{metrics['qualification_rate_pct']}% of discovered",
+            "Verified / sourced emails",
+            metrics["verified_email_leads"],
+            "With recorded source URL",
         )
     with r1[2]:
-        render_kpi_card("Drafts prepared", metrics["drafts_prepared"])
+        render_kpi_card(
+            "Eligible for outreach",
+            metrics["ready_for_outreach"],
+            "HIGH / MEDIUM / LOW in-scope",
+        )
     with r1[3]:
-        render_kpi_card("Approved messages", metrics["approved_messages"])
+        render_kpi_card(
+            "Manual review queue",
+            metrics["manual_review_leads"],
+            "Uncertain scope — not discarded",
+        )
     with r1[4]:
-        render_kpi_card("Messages sent", metrics["messages_sent"])
+        render_kpi_card("Emails prepared", metrics["drafts_prepared"])
 
-    # Row 2: Conversations & Commercial outcomes
+    # Row 2: Actual sales outcomes (strictly observed / recorded manually)
+    st.markdown("##### Actual sales outcomes")
     r2 = st.columns(4)
     with r2[0]:
+        render_kpi_card("Businesses contacted", metrics["contacted_leads"])
+    with r2[1]:
         render_kpi_card(
-            "Replies received",
+            "Provider submissions",
+            metrics["messages_sent"],
+            f"{metrics['sending_failures']} failed",
+        )
+    with r2[2]:
+        render_kpi_card(
+            "Bounced (observed)",
+            metrics["bounced_messages"],
+            "Recorded manually",
+        )
+    with r2[3]:
+        render_kpi_card(
+            "Replies (manual)",
             metrics["replies_received"],
             f"{metrics['reply_rate_pct']}% of contacted",
         )
-    with r2[1]:
-        render_kpi_card("Interested prospects", metrics["interested_prospects"])
-    with r2[2]:
+
+    r3 = st.columns(4)
+    with r3[0]:
+        render_kpi_card("Interested businesses", metrics["interested_prospects"])
+    with r3[1]:
+        render_kpi_card("Demos requested", metrics["demos_requested"])
+    with r3[2]:
         render_kpi_card(
             "Proposals sent",
             metrics["proposals_sent"],
             f"{metrics['proposal_rate_pct']}% of replies",
         )
-    with r2[3]:
+    with r3[3]:
         render_kpi_card(
             "Paying customers",
             metrics["paying_customers"],

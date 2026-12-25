@@ -14,7 +14,17 @@ from radar.utils.normalization import clean_text, normalize_email, normalize_url
 _EMAIL_FIND_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _PHONE_FIND_RE = re.compile(r"(?:\+?91[\s\-]?)?[6-9]\d{4}[\s\-]?\d{5}|(?:\+91[\s\-]?)?0?\d{2,4}[\s\-]\d{6,8}")
 _NOISE_TAGS = ("script", "style", "noscript", "svg", "iframe", "template")
-_IGNORED_EMAIL_DOMAINS = ("example.com", "sentry.io", "wixpress.com", "schema.org", "w3.org")
+_IGNORED_EMAIL_DOMAINS = (
+    "example.com",
+    "sentry.io",
+    "wixpress.com",
+    "schema.org",
+    "w3.org",
+    "cloudflare.com",
+    "googleapis.com",
+    "googleusercontent.com",
+)
+_IGNORED_EMAIL_TLDS = frozenset({"png", "jpg", "jpeg", "gif", "svg", "webp", "css", "js", "ico", "woff", "woff2"})
 
 
 @dataclass
@@ -210,5 +220,12 @@ def parse_html(url: str, html: str, *, max_text_chars: int = 12_000) -> ParsedPa
 def _is_ignored_email(addr: str) -> bool:
     if "@" not in addr:
         return True
-    domain = addr.rsplit("@", 1)[1]
+    local, domain = addr.rsplit("@", 1)
+    if not local or "." not in domain:
+        return True
+    tld = domain.rsplit(".", 1)[1].lower()
+    if tld in _IGNORED_EMAIL_TLDS:
+        return True
+    if local.startswith(("noreply", "no-reply", "donotreply", "sentry", "privacy")):
+        return True
     return any(domain == bad or domain.endswith(f".{bad}") for bad in _IGNORED_EMAIL_DOMAINS)

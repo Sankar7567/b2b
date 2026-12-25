@@ -1,0 +1,60 @@
+{
+  "key": "hospitality",
+  "name": "Hospitality",
+  "description": "Hotels, resorts, restaurants, cafes, and event venues.",
+  "sub_industries": [
+    "Boutique Hotels",
+    "Resorts",
+    "Restaurants & Cafes",
+    "Event Venues & Banquet Halls",
+    "Homestays & Guest Houses",
+    "Catering Services"
+  ],
+  "discovery_keywords": [
+    "hotel", "resort", "restaurant", "cafe", "banquet hall", "event venue",
+    "homestay", "guest house", "catering", "hospitality", "dining", "lounge"
+  ],
+  "business_categories": [
+    "Hospitality", "Food & Beverage", "Event Venues", "Accommodation"
+  ],
+  "research_questions": [
+    "What type of hospitality property or service does the business operate?",
+    "Which city or neighbourhood is it located in?",
+    "How are table reservations, room bookings, or event enquiries handled?",
+    "What contact channels (phone, email, WhatsApp, booking form) are publicly listed?",
+    "Are there menus, tariff cards, or event packages published online?"
+  ],
+  "operational_problems": [
+    "Reservation and booking enquiries come through phone, WhatsApp, and websites with no central tracker.",
+    "Follow-ups on event or catering enquiries are manual and easily missed.",
+    "No reminders for booking confirmations or deposit collections.",
+    "No centralised view of occupancy, leads, or repeat customers."
+  ],
+  "services_offered": [
+    "Reservation and booking enquiry management tracker",
+    "Guest lead capture from website booking forms and WhatsApp",
+    "Event and catering enquiry follow-up system",
+    "Simple dashboard for bookings, deposits, and occupancy"
+  ],
+  "outreach_instructions": [
+    "Reference the property type, location, and services observed on the website.",
+    "Mention any published menus, tariffs, or event packages.",
+    "Focus on the operational usefulness of organised reservation and event follow-ups.",
+    "Keep the tone professional, natural, concise and persuasive.",
+    "Never fabricate occupancy rates, revenue, guest testimonials, or events.",
+    "Include a plain-text opt-out line."
+  ],
+  "qualification_rules": {
+    "in_scope_keywords": ["hotel", "resort", "restaurant", "cafe", "banquet", "event venue", "homestay", "catering", "hospitality"],
+    "out_of_scope_keywords": ["coaching", "school", "hospital", "bank", "government", "real estate"],
+    "manual_review_threshold": null,
+    "score_weights": {
+      "has_public_email": 25,
+      "has_website": 20,
+      "contact_form_observed": 20,
+      "services_listed": 15,
+      "location_match": 10,
+      "contact_channels_listed": 10
+    }
+  }
+}

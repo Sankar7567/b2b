@@ -1,0 +1,61 @@
+{
+  "key": "real_estate",
+  "name": "Real Estate",
+  "description": "Property developers, builders, real estate agencies, and property management firms.",
+  "sub_industries": [
+    "Residential Property Development",
+    "Commercial Real Estate",
+    "Real Estate Agency / Brokerage",
+    "Property Management",
+    "Plot / Land Sales",
+    "Home Renovation & Interior Services"
+  ],
+  "discovery_keywords": [
+    "real estate", "property developer", "builder", "real estate agency", "property management",
+    "residential projects", "commercial space", "plots for sale", "apartments", "villas",
+    "property consultant", "realty firm"
+  ],
+  "business_categories": [
+    "Real Estate", "Property Development", "Property Management", "Brokerage"
+  ],
+  "research_questions": [
+    "What types of properties does the business develop, sell, or manage?",
+    "Which locations or cities does the business operate in?",
+    "How are property enquiries and site visits scheduled?",
+    "What contact channels are publicly listed?",
+    "Are there ongoing or upcoming property launches advertised?"
+  ],
+  "operational_problems": [
+    "Property enquiries from calls, websites, and portals are scattered across spreadsheets.",
+    "Site visit scheduling and follow-up with interested buyers is manual.",
+    "No reminders for payment milestones or possession updates.",
+    "No centralised pipeline from enquiry to booking."
+  ],
+  "services_offered": [
+    "Property enquiry management and site-visit follow-up tracker",
+    "Buyer lead capture from property websites and listing portals",
+    "Payment milestone and possession-update reminders",
+    "Simple sales pipeline dashboard for real estate teams"
+  ],
+  "outreach_instructions": [
+    "Reference actual property types and locations observed on the website.",
+    "Mention the business's operating region and current projects.",
+    "Focus on the operational usefulness of organised site-visit follow-ups and payment reminders.",
+    "Keep the tone professional, natural, concise and persuasive.",
+    "Never fabricate sales figures, client testimonials, or project details.",
+    "Include a plain-text opt-out line."
+  ],
+  "qualification_rules": {
+    "in_scope_keywords": ["real estate", "property", "builder", "developer", "realtor", "plot", "apartment", "villa"],
+    "out_of_scope_keywords": ["coaching", "school", "hospital", "bank", "government"],
+    "manual_review_threshold": null,
+    "score_weights": {
+      "has_public_email": 25,
+      "has_website": 20,
+      "contact_form_observed": 20,
+      "property_listings_observed": 15,
+      "location_match": 10,
+      "contact_channels_listed": 10
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "key": "education_coaching",
+  "name": "Education & Coaching",
+  "description": "Coaching institutes, training centres, and exam-prep academies.",
+  "sub_industries": [
+    "JEE / NEET Coaching",
+    "GATE / ESE Coaching",
+    "UPSC / State Civil Services",
+    "Banking / SSC Exams",
+    "Programming & Technical Training",
+    "Language Training",
+    "Skill Development"
+  ],
+  "discovery_keywords": [
+    "coaching institute", "training centre", "exam preparation", "tuition centre",
+    "admission enquiry", "batch admissions", "foundation course", "crash course",
+    "test series", "online classes", "offline coaching"
+  ],
+  "business_categories": [
+    "Education", "Training", "Test Preparation", "Skill Development"
+  ],
+  "research_questions": [
+    "What courses and programmes does the business offer?",
+    "Where is the business located and what areas does it serve?",
+    "What is the admission or enrolment process?",
+    "What contact channels (phone, email, WhatsApp, enquiry form) are publicly listed?",
+    "Are there batch schedules, demo classes, or counselling sessions advertised?"
+  ],
+  "operational_problems": [
+    "Enquiries across phone, walk-ins, forms, and WhatsApp are not tracked in one place.",
+    "Follow-ups on pending admissions are manual and easy to miss.",
+    "No reminders for batch start dates or fee reminders.",
+    "No centralised view of conversion from enquiry to enrolled student."
+  ],
+  "services_offered": [
+    "Admission enquiry management and follow-up tracker",
+    "Student lead capture from website forms and WhatsApp",
+    "Batch admission reminders and fee follow-up system",
+    "Simple enquiry dashboard for institute owners"
+  ],
+  "outreach_instructions": [
+    "Reference actual courses and programmes observed on the website.",
+    "Mention the institute's location and admission process.",
+    "Focus on the operational usefulness of organised follow-ups during admission windows.",
+    "Keep the tone professional, natural, concise and persuasive.",
+    "Never fabricate lost admissions, revenue figures, testimonials, or operational problems.",
+    "Include a plain-text opt-out line."
+  ],
+  "qualification_rules": {
+    "in_scope_keywords": ["coaching", "training institute", "tuition", "exam prep", "admission", "batch"],
+    "out_of_scope_keywords": ["bakery", "restaurant", "hotel", "university", "college", "government"],
+    "manual_review_threshold": null,
+    "score_weights": {
+      "has_public_email": 25,
+      "has_website": 20,
+      "enquiry_form_observed": 20,
+      "contact_channels_listed": 15,
+      "location_match": 10,
+      "courses_listed": 10
+    }
+  }
+}

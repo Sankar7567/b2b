@@ -18,6 +18,7 @@ from radar.crm.pipeline import (
     transition_lead_status,
 )
 from radar.models import LifecycleStatus
+from radar.outreach.campaigns import mark_prospect_outcome
 
 
 def render_pipeline(ctx: AppContext) -> None:
@@ -150,6 +151,59 @@ def render_pipeline(ctx: AppContext) -> None:
                     )
                     if lead.get("won_confirmed_at"):
                         st.success(f"Commercial agreement confirmed at {lead['won_confirmed_at']}. {lead.get('won_notes', '')}")
+
+                    if lead["lifecycle_status"] in ("CONTACTED", "REPLIED", "INTERESTED", "DEMO_SCHEDULED", "PROPOSAL_SENT"):
+                        st.markdown("##### Quick reply outcome (from your Gmail inbox)")
+                        qm0, qm1, qm2 = st.columns(3)
+                        if qm0.button("Mark replied", key=f"qm_rep_{lead['id']}"):
+                            try:
+                                mark_prospect_outcome(ctx.repo, int(lead["id"]), "REPLIED")
+                                st.success("Marked as REPLIED.")
+                                st.rerun()
+                            except (InvalidStatusTransitionError, ValueError) as exc:
+                                st.error(str(exc))
+                        if qm1.button("Mark interested", key=f"qm_int_{lead['id']}"):
+                            try:
+                                mark_prospect_outcome(ctx.repo, int(lead["id"]), "INTERESTED")
+                                st.success("Marked as INTERESTED.")
+                                st.rerun()
+                            except (InvalidStatusTransitionError, ValueError) as exc:
+                                st.error(str(exc))
+                        if qm2.button("Demo requested", key=f"qm_demo_{lead['id']}"):
+                            try:
+                                mark_prospect_outcome(ctx.repo, int(lead["id"]), "DEMO_REQUESTED")
+                                st.success("Marked as DEMO_SCHEDULED.")
+                                st.rerun()
+                            except (InvalidStatusTransitionError, ValueError) as exc:
+                                st.error(str(exc))
+                        qm3, qm4, qm5 = st.columns(3)
+                        if qm3.button("Proposal sent", key=f"qm_prop_{lead['id']}"):
+                            try:
+                                mark_prospect_outcome(ctx.repo, int(lead["id"]), "PROPOSAL_SENT")
+                                st.success("Marked as PROPOSAL_SENT.")
+                                st.rerun()
+                            except (InvalidStatusTransitionError, ValueError) as exc:
+                                st.error(str(exc))
+                        if qm4.button("Mark not interested", key=f"qm_lost_{lead['id']}"):
+                            try:
+                                mark_prospect_outcome(ctx.repo, int(lead["id"]), "NOT_INTERESTED")
+                                st.info("Marked as LOST (not interested).")
+                                st.rerun()
+                            except (InvalidStatusTransitionError, ValueError) as exc:
+                                st.error(str(exc))
+                        conv_ok = qm5.checkbox("Agreement signed", key=f"qm_won_chk_{lead['id']}")
+                        if qm5.button("Mark converted", disabled=not conv_ok, key=f"qm_won_{lead['id']}"):
+                            try:
+                                mark_prospect_outcome(
+                                    ctx.repo,
+                                    int(lead["id"]),
+                                    "CONVERTED",
+                                    commercial_agreement_confirmed=conv_ok,
+                                )
+                                st.success("Marked as WON (converted customer).")
+                                st.rerun()
+                            except (InvalidStatusTransitionError, ValueError) as exc:
+                                st.error(str(exc))
 
                 with right:
                     st.markdown("#### Update pipeline status")

@@ -53,6 +53,10 @@ def inject_theme() -> None:
             border-radius: 10px;
             padding: 0.9rem 1rem;
             margin-bottom: 0.65rem;
+            min-height: 112px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
         }}
         .radar-kpi-label {{
             font-size: 0.80rem;

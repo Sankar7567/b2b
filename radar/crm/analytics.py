@@ -56,6 +56,15 @@ _INTERESTED_PLUS = frozenset(
     }
 )
 
+_DEMO_PLUS = frozenset(
+    {
+        LifecycleStatus.DEMO_SCHEDULED.value,
+        LifecycleStatus.PROPOSAL_SENT.value,
+        LifecycleStatus.NEGOTIATING.value,
+        LifecycleStatus.WON.value,
+    }
+)
+
 _PROPOSAL_PLUS = frozenset(
     {
         LifecycleStatus.PROPOSAL_SENT.value,
@@ -78,6 +87,7 @@ def compute_overview_metrics(
     contacted_leads = sum(cnt for st, cnt in lifecycle_counts.items() if st in _CONTACTED_PLUS)
     replies_received = sum(cnt for st, cnt in lifecycle_counts.items() if st in _REPLIED_PLUS)
     interested_prospects = sum(cnt for st, cnt in lifecycle_counts.items() if st in _INTERESTED_PLUS)
+    demos_requested = sum(cnt for st, cnt in lifecycle_counts.items() if st in _DEMO_PLUS)
     proposals_sent = sum(cnt for st, cnt in lifecycle_counts.items() if st in _PROPOSAL_PLUS)
     paying_customers = lifecycle_counts.get(LifecycleStatus.WON.value, 0)
 
@@ -95,14 +105,19 @@ def compute_overview_metrics(
         + outreach_counts.get(OutreachStatus.GMAIL_DRAFT_CREATED.value, 0)
     )
     messages_sent = outreach_counts.get(OutreachStatus.SENT.value, 0)
+    sending_failures = outreach_counts.get(OutreachStatus.FAILED.value, 0)
+    bounced_messages = repo.count_bounced_messages(include_demo=include_demo)
+    manual_review_leads = repo.count_manual_review_leads(include_demo=include_demo)
+    verified_email_leads = repo.count_verified_email_leads(include_demo=include_demo)
+    ready_for_outreach = repo.count_ready_for_outreach_leads(include_demo=include_demo)
 
     funnel = [
-        {"stage": "Discovered", "count": total_leads},
-        {"stage": "Qualified", "count": qualified_leads},
-        {"stage": "Drafts Prepared", "count": drafts_prepared},
-        {"stage": "Contacted", "count": contacted_leads},
-        {"stage": "Replied", "count": replies_received},
+        {"stage": "Businesses Contacted", "count": contacted_leads},
+        {"stage": "Submitted (Sent)", "count": messages_sent},
+        {"stage": "Bounced (Observed)", "count": bounced_messages},
+        {"stage": "Replies (Manual)", "count": replies_received},
         {"stage": "Interested", "count": interested_prospects},
+        {"stage": "Demos Requested", "count": demos_requested},
         {"stage": "Proposals Sent", "count": proposals_sent},
         {"stage": "Paying Customers", "count": paying_customers},
     ]
@@ -113,11 +128,18 @@ def compute_overview_metrics(
     return {
         "total_leads": total_leads,
         "qualified_leads": qualified_leads,
+        "manual_review_leads": manual_review_leads,
+        "verified_email_leads": verified_email_leads,
+        "ready_for_outreach": ready_for_outreach,
+        "contacted_leads": contacted_leads,
         "drafts_prepared": drafts_prepared,
         "approved_messages": approved_messages,
         "messages_sent": messages_sent,
+        "sending_failures": sending_failures,
+        "bounced_messages": bounced_messages,
         "replies_received": replies_received,
         "interested_prospects": interested_prospects,
+        "demos_requested": demos_requested,
         "proposals_sent": proposals_sent,
         "paying_customers": paying_customers,
         "qualification_rate_pct": _pct(qualified_leads, total_leads),

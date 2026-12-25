@@ -198,3 +198,68 @@ SCHEMA_V1_STATEMENTS: list[str] = [
     );
     """,
 ]
+
+SCHEMA_V2_STATEMENTS: list[str] = [
+    "ALTER TABLE leads ADD COLUMN contact_verification_status TEXT NOT NULL DEFAULT 'missing';",
+    "ALTER TABLE leads ADD COLUMN priority_tier TEXT NOT NULL DEFAULT 'LOW';",
+    "ALTER TABLE leads ADD COLUMN discovery_query TEXT NOT NULL DEFAULT '';",
+    "ALTER TABLE leads ADD COLUMN email_source_url TEXT NOT NULL DEFAULT '';",
+    "CREATE INDEX IF NOT EXISTS idx_leads_priority_tier ON leads(priority_tier);",
+    "CREATE INDEX IF NOT EXISTS idx_leads_verification ON leads(contact_verification_status);",
+    """
+    CREATE TABLE IF NOT EXISTS email_campaigns (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        daily_limit INTEGER NOT NULL DEFAULT 10 CHECK (daily_limit >= 1 AND daily_limit <= 200),
+        variant TEXT NOT NULL DEFAULT 'standard'
+            CHECK (variant IN ('short', 'standard', 'detailed', 'custom')),
+        status TEXT NOT NULL DEFAULT 'DRAFT'
+            CHECK (status IN ('DRAFT', 'READY', 'RUNNING', 'PAUSED', 'COMPLETED', 'STOPPED_ERROR')),
+        created_at TEXT NOT NULL,
+        launched_at TEXT NULL,
+        completed_at TEXT NULL,
+        last_error TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT ''
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS campaign_recipients (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email_campaign_id INTEGER NOT NULL REFERENCES email_campaigns(id) ON DELETE CASCADE,
+        lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+        outreach_message_id INTEGER NOT NULL REFERENCES outreach_messages(id) ON DELETE CASCADE,
+        recipient_email TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING'
+            CHECK (status IN ('PENDING', 'SENT', 'FAILED', 'SKIPPED_SUPPRESSED', 'SKIPPED_DUPLICATE', 'STOPPED')),
+        sent_at TEXT NULL,
+        provider_message_id TEXT NOT NULL DEFAULT '',
+        error_message TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        UNIQUE(email_campaign_id, lead_id)
+    );
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_camp_recip_campaign ON campaign_recipients(email_campaign_id, status);",
+    "CREATE INDEX IF NOT EXISTS idx_camp_recip_lead ON campaign_recipients(lead_id);",
+]
+
+SCHEMA_V3_STATEMENTS: list[str] = [
+    "ALTER TABLE outreach_messages ADD COLUMN bounced_at TEXT NULL;",
+    "ALTER TABLE outreach_messages ADD COLUMN bounce_reason TEXT NOT NULL DEFAULT '';",
+]
+
+SCHEMA_V4_STATEMENTS: list[str] = [
+    "ALTER TABLE leads ADD COLUMN business_category TEXT NOT NULL DEFAULT '';",
+    "ALTER TABLE leads ADD COLUMN industry_profile TEXT NOT NULL DEFAULT '';",
+    "ALTER TABLE leads ADD COLUMN discovery_source TEXT NOT NULL DEFAULT '';",
+    "ALTER TABLE leads ADD COLUMN contact_provenance TEXT NOT NULL DEFAULT '';",
+    "CREATE INDEX IF NOT EXISTS idx_leads_industry_profile ON leads(industry_profile) WHERE industry_profile != '';",
+    "CREATE INDEX IF NOT EXISTS idx_leads_business_category ON leads(business_category) WHERE business_category != '';",
+    "CREATE INDEX IF NOT EXISTS idx_leads_discovery_source ON leads(discovery_source) WHERE discovery_source != '';",
+    "ALTER TABLE campaigns ADD COLUMN industry_profile TEXT NOT NULL DEFAULT '';",
+    "ALTER TABLE campaigns ADD COLUMN service_offer TEXT NOT NULL DEFAULT '';",
+    "ALTER TABLE campaigns ADD COLUMN message_templates_json TEXT NOT NULL DEFAULT '[]';",
+    "ALTER TABLE email_campaigns ADD COLUMN industry_profile TEXT NOT NULL DEFAULT '';",
+    "ALTER TABLE email_campaigns ADD COLUMN service_offer TEXT NOT NULL DEFAULT '';",
+    "CREATE INDEX IF NOT EXISTS idx_campaigns_industry_profile ON campaigns(industry_profile) WHERE industry_profile != '';",
+    "CREATE INDEX IF NOT EXISTS idx_campaigns_service_offer ON campaigns(service_offer) WHERE service_offer != '';",
+]

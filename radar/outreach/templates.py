@@ -1,10 +1,29 @@
-"""Deterministic, evidence-grounded B2B outreach templates (Short / Standard / Detailed)."""
+"""Deterministic, evidence-grounded B2B outreach templates.
+
+Generalised across industries via an ``IndustryProfile``. For each lead, drafts
+are built from:
+- verified business observations from website research,
+- the selected industry profile,
+- the service being offered,
+- a relevant operational opportunity,
+- genuine business value.
+
+Three editable variants: short (curiosity-driven), standard (business-focused),
+and detailed (problem-oriented and persuasive). Every draft stays strictly
+honest: uses only verified research observations, frames uncertain opportunities
+as possibilities, includes real sender identity and contact details, and
+provides a plain-text way to decline further contact.
+
+Never fabricates problems, financial losses, testimonials, or relationships.
+Avoids generic templates across unrelated industries.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
 
+from radar.industry.profiles import IndustryProfile
 from radar.models import OutreachVariant, SenderProfile
 
 
@@ -32,10 +51,34 @@ def _pick_greeting(lead: dict[str, Any]) -> str:
     if person and "(fictional)" not in person.lower():
         first = person.split()[0].strip(",")
         if len(first) >= 2:
-            return f"Hello {first},"
+            return f"Hi {first},"
     if person:
         return f"Hello {person},"
     return f"Hello {lead['business_name']} team,"
+
+
+def _short_course_hint(lead: dict[str, Any]) -> str:
+    sub = str(lead.get("sub_industry") or "").strip()
+    if sub and sub.lower() not in ("coaching & training institute", "other", "training"):
+        return sub
+    return "coaching and training programmes"
+
+
+def _clean_city(lead: dict[str, Any]) -> str:
+    raw = str(lead.get("city") or "").strip().strip(",").strip()
+    return " ".join(part.strip() for part in raw.split(",") if part.strip())
+
+
+def _clean_location_phrase(lead: dict[str, Any]) -> str:
+    city = _clean_city(lead)
+    state = str(lead.get("state") or "").strip().strip(",")
+    if city and state and state.lower() not in city.lower():
+        return f" in {city}, {state}"
+    if city:
+        return f" in {city}"
+    if state:
+        return f" in {state}"
+    return ""
 
 
 def _select_verified_observation(
@@ -44,6 +87,8 @@ def _select_verified_observation(
 ) -> tuple[str, str, list[str]]:
     """Select the single most concrete verified observation from research records.
 
+    Prioritises contact, services/product listing, location, and admission/enquiry
+    process so the observation reads naturally for any industry profile.
     Returns (observation_sentence, relevance_explanation, evidence_urls).
     """
     observations = [r for r in research_records if r.get("record_type") == "observation"]
@@ -55,11 +100,19 @@ def _select_verified_observation(
             urls.append(u)
 
     form_rec = next(
-        (r for r in observations if "enquiry/admission form" in str(r.get("observation", "")).lower()),
+        (
+            r
+            for r in observations
+            if any(k in str(r.get("observation", "")).lower() for k in ("enquiry", "contact form", "booking form"))
+        ),
         None,
     )
     course_rec = next(
-        (r for r in observations if "courses/programmes" in str(r.get("observation", "")).lower()),
+        (
+            r
+            for r in observations
+            if any(k in str(r.get("observation", "")).lower() for k in ("courses/programmes", "services", "products", "menu"))
+        ),
         None,
     )
     adm_rec = next(
@@ -72,8 +125,8 @@ def _select_verified_observation(
     )
 
     name = str(lead["business_name"]).strip()
-    city = str(lead.get("city") or "").strip()
-    sub_ind = str(lead.get("sub_industry") or "").strip()
+    loc_phrase = _clean_location_phrase(lead)
+    focus = _short_course_hint(lead)
 
     has_whatsapp = bool(
         contact_rec and "whatsapp" in str(contact_rec.get("observation", "")).lower()
@@ -82,34 +135,41 @@ def _select_verified_observation(
     if form_rec and has_whatsapp:
         _add_url(form_rec)
         _add_url(contact_rec)
-        obs_line = (
-            f"While reviewing {name}'s website, I noticed you provide an online enquiry form "
-            "alongside direct WhatsApp/phone contact details."
-        )
+        if course_rec:
+            _add_url(course_rec)
+            obs_line = (
+                f"I was looking at {name}'s website{loc_phrase} — between your {focus}, "
+                "visitors can reach out both through an online enquiry form and directly "
+                "over WhatsApp/phone."
+            )
+        else:
+            obs_line = (
+                f"I was looking at {name}'s website{loc_phrase} and noticed visitors can reach out both "
+                "through an online enquiry form and directly over WhatsApp/phone."
+            )
         rel = (
-            f"Grounded in observed enquiry form ({form_rec['page_url']}) and "
+            f"Grounded in observed online form ({form_rec['page_url']}) and "
             f"WhatsApp/contact channel ({contact_rec['page_url']})."
         )
         return obs_line, rel, urls
 
-    if form_rec and course_rec:
-        _add_url(form_rec)
+    if course_rec and form_rec:
         _add_url(course_rec)
+        _add_url(form_rec)
         obs_line = (
-            f"I saw on {name}'s website that prospective students can browse your programmes "
-            "and reach out through an online enquiry form."
+            f"On {name}'s website{loc_phrase}, I saw your {focus} and that visitors can submit "
+            "interest via an online enquiry/admission form."
         )
         rel = (
-            f"Grounded in observed course listing ({course_rec['page_url']}) and "
-            f"enquiry form ({form_rec['page_url']})."
+            f"Grounded in observed service/course listing ({course_rec['page_url']}) and "
+            f"online enquiry form ({form_rec['page_url']})."
         )
         return obs_line, rel, urls
 
     if adm_rec:
         _add_url(adm_rec)
         obs_line = (
-            f"I came across {name}'s admission and batch information online and wanted to "
-            "introduce a practical tool for handling student enquiries."
+            f"I noticed {name}{loc_phrase} shares admission and enrolment details publicly online."
         )
         rel = f"Grounded in admission/enrolment information on {adm_rec['page_url']}."
         return obs_line, rel, urls
@@ -117,17 +177,21 @@ def _select_verified_observation(
     if course_rec:
         _add_url(course_rec)
         obs_line = (
-            f"I noticed {name} offers structured coaching/training programmes listed on your website."
+            f"I checked {name}'s website{loc_phrase} and saw the {focus} you offer."
         )
-        rel = f"Grounded in course details found on {course_rec['page_url']}."
+        rel = f"Grounded in service/course details found on {course_rec['page_url']}."
         return obs_line, rel, urls
 
-    # Honest fallback when no website research has completed yet.
-    focus = f"{sub_ind} " if sub_ind else ""
-    loc_phrase = f" in {city}" if city else ""
+    if contact_rec:
+        _add_url(contact_rec)
+        obs_line = (
+            f"I saw {name}'s public contact details online while looking at {focus}{loc_phrase}."
+        )
+        rel = f"Grounded in public contact page ({contact_rec['page_url']})."
+        return obs_line, rel, urls
+
     obs_line = (
-        f"I came across {name}, a {focus}training institute{loc_phrase}, and am reaching out "
-        "to introduce my work with coaching centres."
+        f"I came across {name}{loc_phrase} while looking at businesses offering {focus}."
     )
     rel = (
         "No verified website observations stored yet — draft uses only lead metadata "
@@ -136,98 +200,174 @@ def _select_verified_observation(
     return obs_line, rel, urls
 
 
+def _industry_focus_phrase(lead: dict[str, Any], profile: IndustryProfile) -> str:
+    """Return a natural phrase describing what the business offers, per profile."""
+    sub = str(lead.get("sub_industry") or "").strip()
+    cat = str(lead.get("business_category") or "").strip()
+    if sub and sub.lower() not in ("other", ""):
+        return f"{sub.lower()}"
+    if cat:
+        return f"{cat.lower()}"
+    if profile.sub_industries:
+        return f"{profile.sub_industries[0].lower()}"
+    return "your services"
+
+
+def _build_subjects(lead: dict[str, Any], profile: IndustryProfile, service_offer: str) -> list[str]:
+    name = str(lead["business_name"]).strip()
+    service = service_offer.strip().lower() if service_offer else "support"
+    return [
+        f"Quick question about {name}'s {service}",
+        f"Helping {name} with {service}",
+        f"{service.title()} for {name}",
+        f"A simpler way to manage {service} at {name}",
+    ]
+
+
+def _short_variant_body(
+    lead: dict[str, Any],
+    profile: IndustryProfile,
+    service_offer: str,
+    obs_line: str,
+    sender: SenderProfile,
+) -> str:
+    name = str(lead["business_name"]).strip()
+    focus = _industry_focus_phrase(lead, profile)
+    greeting = _pick_greeting(lead)
+    signature = sender.to_signature()
+    opt_out = sender.unsubscribe_note.strip() or (
+        'If this is not relevant, reply "no thanks" and I will not follow up.'
+    )
+    service = service_offer.strip() if service_offer else "business support"
+    return (
+        f"{greeting}\n\n"
+        f"{obs_line}\n\n"
+        f"I build simple {service.lower()} systems for {focus} providers — no bloated platform, "
+        "just one clean tracker with reminders for pending follow-ups.\n\n"
+        "Open to a quick 5-minute demo to see how it works?\n\n"
+        f"Best,\n{signature}\n\n"
+        f"{opt_out}"
+    )
+
+
+def _standard_variant_body(
+    lead: dict[str, Any],
+    profile: IndustryProfile,
+    service_offer: str,
+    obs_line: str,
+    sender: SenderProfile,
+) -> str:
+    name = str(lead["business_name"]).strip()
+    focus = _industry_focus_phrase(lead, profile)
+    greeting = _pick_greeting(lead)
+    signature = sender.to_signature()
+    opt_out = sender.unsubscribe_note.strip() or (
+        'If this is not relevant, reply "no thanks" and I will not follow up.'
+    )
+    service = service_offer.strip() if service_offer else "business support"
+    return (
+        f"{greeting}\n\n"
+        f"{obs_line}\n\n"
+        f"I am an independent developer building practical {service.lower()} systems "
+        f"specifically for {focus} providers.\n\n"
+        "During busy periods, enquiries and follow-ups can slip through the cracks. "
+        "A single clean tracker with reminders helps your team stay on top of every "
+        "lead without adding complexity.\n\n"
+        "Would you be open to seeing a short demo?\n\n"
+        f"Best,\n{signature}\n\n"
+        f"{opt_out}"
+    )
+
+
+def _detailed_variant_body(
+    lead: dict[str, Any],
+    profile: IndustryProfile,
+    service_offer: str,
+    obs_line: str,
+    sender: SenderProfile,
+) -> str:
+    name = str(lead["business_name"]).strip()
+    focus = _industry_focus_phrase(lead, profile)
+    greeting = _pick_greeting(lead)
+    signature = sender.to_signature()
+    opt_out = sender.unsubscribe_note.strip() or (
+        'If this is not relevant, reply "no thanks" and I will not follow up.'
+    )
+    service = service_offer.strip() if service_offer else "business support"
+    problems = "; ".join(profile.operational_problems[:2]) if profile.operational_problems else ""
+    problem_line = (
+        f"A common challenge for {focus} providers is {problems.lower()}. "
+        if problems
+        else ""
+    )
+    return (
+        f"{greeting}\n\n"
+        f"{obs_line}\n\n"
+        f"{problem_line}"
+        f"I build {service.lower()} systems for {focus} providers — a single place to "
+        "capture enquiries, schedule follow-ups, and track progress through to closure. "
+        "Everything is grounded in how your business already works, so there's nothing "
+        "to unlearn.\n\n"
+        "Open to a quick 5-minute demo? I can show you exactly what it looks like "
+        "with your enquiry flow.\n\n"
+        f"Best,\n{signature}\n\n"
+        f"{opt_out}"
+    )
+
+
 def build_deterministic_package(
     lead: dict[str, Any],
     research_records: list[dict[str, Any]],
     sender: SenderProfile,
+    *,
+    industry_profile: IndustryProfile | None = None,
+    service_offer: str = "",
 ) -> OutreachPackage:
-    """Create Short, Standard, and Detailed drafts without requiring any AI API."""
+    """Create Short (curiosity), Standard (business), and Detailed (problem) drafts.
+
+    ``industry_profile`` tailors the language and the operational opportunity to
+    the target industry. ``service_offer`` is the specific service being pitched
+    (e.g. "admission enquiry management", "property enquiry follow-up").
+    """
+    from radar.industry.profiles import profile_for_key
+
+    if industry_profile is None:
+        industry_profile = profile_for_key(None, lead.get("industry_profile") or None)
+
     name = str(lead["business_name"]).strip()
-    greeting = _pick_greeting(lead)
     obs_line, relevance, evidence_urls = _select_verified_observation(lead, research_records)
-    signature = sender.to_signature()
-    opt_out = sender.unsubscribe_note.strip()
+    subject_suggestions = _build_subjects(lead, industry_profile, service_offer)
 
-    subjects = [
-        f"Question about admission enquiry tracking at {name}",
-        f"Simple enquiry & follow-up workflow for {name}",
-        f"Practical software for managing student enquiries — {name}",
-        f"Quick intro: admission workflow automation for training centres",
-    ]
-
-    short_body = (
-        f"{greeting}\n\n"
-        f"{obs_line}\n\n"
-        "I am an independent software developer building lightweight admission enquiry "
-        "and follow-up management systems for coaching institutes in India. If enquiries "
-        "currently sit across calls, emails, or separate spreadsheets, a single tracker "
-        "can make follow-ups easier to manage.\n\n"
-        "Would you be open to a brief 10-minute look or a reply saying how you currently handle enquiries?\n\n"
-        f"Regards,\n{signature}\n\n"
-        f"{opt_out}"
-    )
-
-    standard_body = (
-        f"{greeting}\n\n"
-        f"{obs_line}\n\n"
-        "I am an independent software developer building practical software automation "
-        "and business management systems for training institutes. One pattern I often hear "
-        "from institutes is that student enquiries arrive through several channels — web forms, "
-        "phone calls, WhatsApp, or walk-ins — which can make follow-ups and admission status "
-        "harder to track consistently.\n\n"
-        "I build straightforward internal systems tailored to how a centre already works: "
-        "a central enquiry log, reminders for pending follow-ups, admission stage tracking, "
-        "and basic source reporting.\n\n"
-        "I do not know whether that is a priority for your team right now. If it is worth exploring, "
-        "would a short 15-minute call next week make sense?\n\n"
-        f"Regards,\n{signature}\n\n"
-        f"{opt_out}"
-    )
-
-    detailed_body = (
-        f"{greeting}\n\n"
-        f"{obs_line}\n\n"
-        "I am an independent software developer building practical software automation "
-        "and business management systems for independent coaching institutes and training centres in India.\n\n"
-        "Many institutes do not need heavy enterprise software — they simply need a clean, "
-        "reliable way to keep student enquiries from slipping through the cracks during busy "
-        "admission cycles. The systems I implement typically cover:\n"
-        "- A single enquiry database replacing scattered spreadsheets\n"
-        "- Clear admission stages (new enquiry, counselling, demo, enrolled, or closed)\n"
-        "- Follow-up reminders so staff know who needs a callback today\n"
-        "- Simple reports showing which enquiry channels bring actual admissions\n\n"
-        "Of course, every centre runs differently, so I always start by understanding your current "
-        "workflow before proposing anything. If managing admission enquiries is something you are "
-        "looking to simplify, I would be happy to share a quick walkthrough or answer a few questions by email.\n\n"
-        f"Regards,\n{signature}\n\n"
-        f"{opt_out}"
-    )
+    variants: dict[str, GeneratedDraft] = {
+        "short": GeneratedDraft(
+            variant="short",
+            subject=subject_suggestions[0],
+            body=_short_variant_body(
+                lead, industry_profile, service_offer, obs_line, sender
+            ),
+        ),
+        "standard": GeneratedDraft(
+            variant="standard",
+            subject=subject_suggestions[1],
+            body=_standard_variant_body(
+                lead, industry_profile, service_offer, obs_line, sender
+            ),
+        ),
+        "detailed": GeneratedDraft(
+            variant="detailed",
+            subject=subject_suggestions[2],
+            body=_detailed_variant_body(
+                lead, industry_profile, service_offer, obs_line, sender
+            ),
+        ),
+    }
 
     return OutreachPackage(
         lead_id=int(lead["id"]),
         business_name=name,
         recipient_email=str(lead.get("public_email") or "").strip(),
-        subject_suggestions=subjects,
-        variants={
-            OutreachVariant.SHORT.value: GeneratedDraft(
-                variant=OutreachVariant.SHORT.value,
-                subject=subjects[0],
-                body=short_body,
-                generation_mode="deterministic",
-            ),
-            OutreachVariant.STANDARD.value: GeneratedDraft(
-                variant=OutreachVariant.STANDARD.value,
-                subject=subjects[1],
-                body=standard_body,
-                generation_mode="deterministic",
-            ),
-            OutreachVariant.DETAILED.value: GeneratedDraft(
-                variant=OutreachVariant.DETAILED.value,
-                subject=subjects[2],
-                body=detailed_body,
-                generation_mode="deterministic",
-            ),
-        },
+        subject_suggestions=subject_suggestions,
+        variants=variants,
         relevance_explanation=relevance,
         evidence_urls=evidence_urls,
     )

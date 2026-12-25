@@ -1,0 +1,61 @@
+{
+  "key": "professional_services",
+  "name": "Professional Services",
+  "description": "Chartered accountants, lawyers, consultants, architects, and other independent professional service firms.",
+  "sub_industries": [
+    "Chartered Accountancy & Tax",
+    "Legal Services & Law Firms",
+    "Management Consulting",
+    "Architecture & Interior Design",
+    "Company Secretarial & Compliance",
+    "Digital Marketing Agencies"
+  ],
+  "discovery_keywords": [
+    "chartered accountant", "CA firm", "law firm", "legal services", "consultant",
+    "consulting", "architect", "interior designer", "company secretary", "compliance",
+    "tax advisor", "audit firm", "professional services"
+  ],
+  "business_categories": [
+    "Professional Services", "Consulting", "Legal", "Accounting", "Architecture"
+  ],
+  "research_questions": [
+    "What professional services does the firm offer and to which clients?",
+    "Where is the firm located and which regions does it serve?",
+    "How are client enquiries and consultations booked?",
+    "What contact channels (phone, email, contact form) are publicly listed?",
+    "Are service packages, pricing, or practice areas published online?"
+  ],
+  "operational_problems": [
+    "Client enquiries from phone, email, and websites are scattered with no central tracker.",
+    "Consultation scheduling and follow-ups are manual and easy to miss.",
+    "No reminders for filing deadlines, compliance dates, or client meetings.",
+    "No centralised pipeline from enquiry to engaged client."
+  ],
+  "services_offered": [
+    "Client enquiry management and consultation follow-up tracker",
+    "Lead capture from professional service websites and contact forms",
+    "Deadline and compliance date reminders",
+    "Simple client pipeline dashboard for service firms"
+  ],
+  "outreach_instructions": [
+    "Reference the firm's practice areas and location observed on the website.",
+    "Mention the professional services offered and regions served.",
+    "Focus on the operational usefulness of organised consultation follow-ups and deadline reminders.",
+    "Keep the tone professional, natural, concise and persuasive.",
+    "Never fabricate client names, fee figures, testimonials, or case results.",
+    "Include a plain-text opt-out line."
+  ],
+  "qualification_rules": {
+    "in_scope_keywords": ["accountant", "lawyer", "consultant", "architect", "secretary", "compliance", "tax", "audit", "professional services"],
+    "out_of_scope_keywords": ["coaching", "school", "hospital", "restaurant", "hotel", "government"],
+    "manual_review_threshold": null,
+    "score_weights": {
+      "has_public_email": 25,
+      "has_website": 20,
+      "contact_form_observed": 20,
+      "service_pages_observed": 15,
+      "location_match": 10,
+      "contact_channels_listed": 10
+    }
+  }
+}

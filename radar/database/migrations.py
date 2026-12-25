@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from radar.database.schema import SCHEMA_V1_STATEMENTS
+from radar.database.schema import (
+    SCHEMA_V1_STATEMENTS,
+    SCHEMA_V2_STATEMENTS,
+    SCHEMA_V3_STATEMENTS,
+    SCHEMA_V4_STATEMENTS,
+)
 from radar.utils.normalization import utc_now_iso
 
 if TYPE_CHECKING:
@@ -12,6 +17,9 @@ if TYPE_CHECKING:
 
 MIGRATIONS: list[tuple[int, str, list[str]]] = [
     (1, "initial_radar_v0_1_schema", SCHEMA_V1_STATEMENTS),
+    (2, "v0_2_discovery_verification_and_email_campaigns", SCHEMA_V2_STATEMENTS),
+    (3, "v0_3_bounce_tracking", SCHEMA_V3_STATEMENTS),
+    (4, "v0_4_general_purpose_multi_industry", SCHEMA_V4_STATEMENTS),
 ]
 
 

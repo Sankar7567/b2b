@@ -52,6 +52,14 @@ _LEAD_ALLOWED_UPDATE_FIELDS = frozenset(
         "won_notes",
         "follow_up_at",
         "follow_up_note",
+        "contact_verification_status",
+        "priority_tier",
+        "discovery_query",
+        "email_source_url",
+        "business_category",
+        "industry_profile",
+        "discovery_source",
+        "contact_provenance",
     }
 )
 
@@ -74,6 +82,8 @@ _OUTREACH_ALLOWED_UPDATE_FIELDS = frozenset(
         "provider_message_id",
         "idempotency_key",
         "last_error",
+        "bounced_at",
+        "bounce_reason",
     }
 )
 
@@ -143,8 +153,10 @@ class RadarRepository:
                     contact_person, contact_role, source_url, source_type,
                     discovered_at, updated_at, qualification_score,
                     qualification_status, lifecycle_status, research_status,
-                    notes, campaign_id, is_demo
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    notes, campaign_id, is_demo,
+                    contact_verification_status, priority_tier, discovery_query, email_source_url,
+                    business_category, industry_profile, discovery_source, contact_provenance
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     data["business_name"],
@@ -170,6 +182,15 @@ class RadarRepository:
                     data.get("notes", ""),
                     data.get("campaign_id"),
                     1 if data.get("is_demo") else 0,
+                    data.get("contact_verification_status")
+                    or ("unverified_manual" if data.get("public_email") else "missing"),
+                    data.get("priority_tier", "LOW"),
+                    data.get("discovery_query", ""),
+                    data.get("email_source_url", ""),
+                    data.get("business_category", ""),
+                    data.get("industry_profile", ""),
+                    data.get("discovery_source", ""),
+                    data.get("contact_provenance", ""),
                 ),
             )
             return int(cur.lastrowid)
@@ -211,6 +232,11 @@ class RadarRepository:
         qualification_statuses: list[str] | None = None,
         industry: str = "",
         location: str = "",
+        city: str = "",
+        state: str = "",
+        priority_tiers: list[str] | None = None,
+        verification_statuses: list[str] | None = None,
+        has_email: str = "all",  # "all" | "with_email" | "without_email"
         min_score: int | None = None,
         max_score: int | None = None,
         campaign_id: int | None = None,
@@ -258,6 +284,29 @@ class RadarRepository:
             like_loc = f"%{location.strip()}%"
             clauses.append("(city LIKE ? OR state LIKE ? OR country LIKE ?)")
             params.extend([like_loc, like_loc, like_loc])
+
+        if city.strip():
+            clauses.append("city LIKE ?")
+            params.append(f"%{city.strip()}%")
+
+        if state.strip():
+            clauses.append("state LIKE ?")
+            params.append(f"%{state.strip()}%")
+
+        if priority_tiers:
+            placeholders = ", ".join("?" for _ in priority_tiers)
+            clauses.append(f"priority_tier IN ({placeholders})")
+            params.extend(priority_tiers)
+
+        if verification_statuses:
+            placeholders = ", ".join("?" for _ in verification_statuses)
+            clauses.append(f"contact_verification_status IN ({placeholders})")
+            params.extend(verification_statuses)
+
+        if has_email == "with_email":
+            clauses.append("public_email != ''")
+        elif has_email == "without_email":
+            clauses.append("public_email = ''")
 
         if min_score is not None:
             clauses.append("qualification_score >= ?")
@@ -930,3 +979,229 @@ class RadarRepository:
                 """
             ).fetchall()
             return _rows_to_dicts(rows)
+
+    # ------------------------------------------------------------------
+    # One-time Email Campaigns (v0.2)
+    # ------------------------------------------------------------------
+    def create_email_campaign(
+        self,
+        *,
+        name: str,
+        daily_limit: int = 10,
+        variant: str = "standard",
+        status: str = "READY",
+        notes: str = "",
+        industry_profile: str = "",
+        service_offer: str = "",
+    ) -> int:
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO email_campaigns (
+                    name, daily_limit, variant, status, created_at, notes,
+                    industry_profile, service_offer
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    name.strip(),
+                    int(daily_limit),
+                    variant,
+                    status,
+                    utc_now_iso(),
+                    notes.strip(),
+                    industry_profile.strip(),
+                    service_offer.strip(),
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def get_email_campaign(self, campaign_id: int) -> dict[str, Any] | None:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM email_campaigns WHERE id = ?;", (campaign_id,)
+            ).fetchone()
+            return _row_to_dict(row)
+
+    def list_email_campaigns(self) -> list[dict[str, Any]]:
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT ec.*,
+                       COUNT(cr.id) AS recipient_count,
+                       SUM(CASE WHEN cr.status = 'SENT' THEN 1 ELSE 0 END) AS sent_count,
+                       SUM(CASE WHEN cr.status = 'FAILED' THEN 1 ELSE 0 END) AS failed_count,
+                       SUM(CASE WHEN cr.status = 'PENDING' THEN 1 ELSE 0 END) AS pending_count,
+                       SUM(CASE WHEN cr.status LIKE 'SKIPPED_%' THEN 1 ELSE 0 END) AS skipped_count
+                FROM email_campaigns ec
+                LEFT JOIN campaign_recipients cr ON cr.email_campaign_id = ec.id
+                GROUP BY ec.id
+                ORDER BY ec.created_at DESC, ec.id DESC;
+                """
+            ).fetchall()
+            return _rows_to_dicts(rows)
+
+    def update_email_campaign(
+        self,
+        campaign_id: int,
+        *,
+        status: str | None = None,
+        launched_at: str | None = None,
+        completed_at: str | None = None,
+        last_error: str | None = None,
+    ) -> bool:
+        updates: dict[str, Any] = {}
+        if status is not None:
+            updates["status"] = status
+        if launched_at is not None:
+            updates["launched_at"] = launched_at
+        if completed_at is not None:
+            updates["completed_at"] = completed_at
+        if last_error is not None:
+            updates["last_error"] = last_error
+        if not updates:
+            return False
+        assignments = ", ".join(f"{k} = ?" for k in updates)
+        params = list(updates.values()) + [campaign_id]
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                f"UPDATE email_campaigns SET {assignments} WHERE id = ?;", params
+            )
+            return cur.rowcount > 0
+
+    def add_campaign_recipient(
+        self,
+        *,
+        email_campaign_id: int,
+        lead_id: int,
+        outreach_message_id: int,
+        recipient_email: str,
+        status: str = "PENDING",
+    ) -> int:
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO campaign_recipients (
+                    email_campaign_id, lead_id, outreach_message_id,
+                    recipient_email, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    email_campaign_id,
+                    lead_id,
+                    outreach_message_id,
+                    recipient_email,
+                    status,
+                    utc_now_iso(),
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def list_campaign_recipients(self, email_campaign_id: int) -> list[dict[str, Any]]:
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT cr.*,
+                       l.business_name, l.city, l.state, l.qualification_score,
+                       l.priority_tier, l.contact_verification_status, l.domain,
+                       l.lifecycle_status, l.is_demo,
+                       m.subject, m.body, m.status AS message_status, m.variant
+                FROM campaign_recipients cr
+                JOIN leads l ON l.id = cr.lead_id
+                JOIN outreach_messages m ON m.id = cr.outreach_message_id
+                WHERE cr.email_campaign_id = ?
+                ORDER BY cr.id ASC;
+                """,
+                (email_campaign_id,),
+            ).fetchall()
+            return _rows_to_dicts(rows)
+
+    def update_campaign_recipient(
+        self,
+        recipient_id: int,
+        *,
+        status: str,
+        sent_at: str | None = None,
+        provider_message_id: str = "",
+        error_message: str = "",
+    ) -> bool:
+        with self.db.transaction() as conn:
+            cur = conn.execute(
+                """
+                UPDATE campaign_recipients
+                SET status = ?, sent_at = ?, provider_message_id = ?, error_message = ?
+                WHERE id = ?;
+                """,
+                (status, sent_at, provider_message_id, error_message, recipient_id),
+            )
+            return cur.rowcount > 0
+
+    def count_outreach_sent_since(self, iso_cutoff: str) -> int:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT COUNT(*) AS cnt FROM outreach_messages
+                WHERE status = 'SENT' AND sent_at IS NOT NULL AND sent_at >= ?;
+                """,
+                (iso_cutoff,),
+            ).fetchone()
+            return int(row["cnt"])
+
+    def count_verified_email_leads(self, *, include_demo: bool = False) -> int:
+        demo_clause = "" if include_demo else "AND is_demo = 0"
+        with self.db.connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT COUNT(*) AS cnt FROM leads
+                WHERE public_email != ''
+                  AND contact_verification_status IN ('verified_website_page', 'listed_public_source')
+                  {demo_clause};
+                """
+            ).fetchone()
+            return int(row["cnt"])
+
+    def count_ready_for_outreach_leads(self, *, include_demo: bool = False) -> int:
+        demo_clause = "" if include_demo else "AND l.is_demo = 0"
+        with self.db.connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT COUNT(*) AS cnt FROM leads l
+                WHERE l.public_email != ''
+                  AND l.email_source_url != ''
+                  AND l.contact_verification_status IN ('verified_website_page', 'listed_public_source')
+                  AND l.qualification_status != 'Unqualified'
+                  AND l.lifecycle_status NOT IN ('DO_NOT_CONTACT', 'CONTACTED', 'REPLIED', 'INTERESTED', 'DEMO_SCHEDULED', 'PROPOSAL_SENT', 'NEGOTIATING', 'WON', 'LOST')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM outreach_messages m
+                      WHERE m.status = 'SENT'
+                        AND (m.lead_id = l.id OR (m.recipient_email != '' AND m.recipient_email = l.public_email))
+                  )
+                  {demo_clause};
+                """
+            ).fetchone()
+            return int(row["cnt"])
+
+    def count_bounced_messages(self, *, include_demo: bool = False) -> int:
+        demo_clause = "" if include_demo else "AND l.is_demo = 0"
+        with self.db.connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT COUNT(*) AS cnt FROM outreach_messages m
+                JOIN leads l ON l.id = m.lead_id
+                WHERE m.bounced_at IS NOT NULL AND m.bounced_at != ''
+                  {demo_clause};
+                """
+            ).fetchone()
+            return int(row["cnt"])
+
+    def count_manual_review_leads(self, *, include_demo: bool = False) -> int:
+        demo_clause = "" if include_demo else "AND is_demo = 0"
+        with self.db.connect() as conn:
+            row = conn.execute(
+                f"""
+                SELECT COUNT(*) AS cnt FROM leads
+                WHERE qualification_status = 'Needs manual review'
+                  {demo_clause};
+                """
+            ).fetchone()
+            return int(row["cnt"])

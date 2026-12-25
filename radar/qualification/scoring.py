@@ -64,7 +64,11 @@ def score_lead(
     # 1. Matches target industry (default 20)
     pos_hits = _match_keywords(combined_industry_text, cfg.target_industry_keywords)
     neg_hits = _match_keywords(lead_text, cfg.negative_industry_keywords)
-    if neg_hits and not _match_keywords(lead_text, ["jee", "neet", "gate", "upsc", "programming", "coding"]):
+    is_out_of_niche = bool(
+        neg_hits
+        and not _match_keywords(lead_text, ["jee", "neet", "gate", "upsc", "programming", "coding"])
+    )
+    if is_out_of_niche:
         ind_score = 0
         ind_reason = f"Business description appears outside target niche ({', '.join(neg_hits[:3])})."
     elif len(pos_hits) >= 2:
@@ -250,6 +254,9 @@ def score_lead(
     raw_total = sum(d.score for d in dimensions)
     raw_max = cfg.max_total_score
     normalized_score = _scale((raw_total / raw_max) * 100.0, 100) if raw_max > 0 else 0
+    # Guardrail: businesses explicitly outside target niche must never rank Medium/High priority.
+    if is_out_of_niche:
+        normalized_score = min(normalized_score, max(0, cfg.low_priority_threshold - 1))
 
     needs_review = False
     review_reason = ""
@@ -271,10 +278,18 @@ def score_lead(
     else:
         category = QualificationStatus.UNQUALIFIED.value
 
+    if category == QualificationStatus.HIGH_PRIORITY.value:
+        priority_tier = "HIGH"
+    elif category == QualificationStatus.MEDIUM_PRIORITY.value:
+        priority_tier = "MEDIUM"
+    else:
+        priority_tier = "LOW"
+
     return ScoreBreakdown(
         total_score=normalized_score,
         max_total_score=100,
         category=category,
+        priority_tier=priority_tier,
         dimensions=dimensions,
         needs_manual_review=needs_review,
         manual_review_reason=review_reason,
@@ -298,6 +313,7 @@ def score_and_persist_lead(
     updates: dict[str, Any] = {
         "qualification_score": breakdown.total_score,
         "qualification_status": breakdown.category,
+        "priority_tier": breakdown.priority_tier,
         "score_breakdown_json": json.dumps(breakdown.to_dict(), ensure_ascii=False),
     }
     # Gently advance NEW/RESEARCHING leads that reach Medium or High priority.

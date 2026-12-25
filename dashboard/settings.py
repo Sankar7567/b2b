@@ -50,7 +50,7 @@ def render_settings(ctx: AppContext) -> None:
                 d_ind = st.text_input("Default target industry", value=sender.default_industry)
                 d_country = st.text_input("Default country", value=sender.default_country)
                 t_loc = st.text_input("Geographic target", value=sender.target_location)
-                s_pos = st.text_area("Positioning statement", value=sender.positioning, height=80)
+                s_pos = st.text_area("Positioning statement", value=sender.positioning, height=110)
                 s_unsub = st.text_input("Plain-text opt-out footer", value=sender.unsubscribe_note)
             if st.form_submit_button("Save identity & defaults", type="primary"):
                 updated = SenderProfile(

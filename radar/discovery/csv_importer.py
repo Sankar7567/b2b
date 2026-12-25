@@ -7,7 +7,13 @@ import io
 from typing import Any
 
 from radar.database.repository import RadarRepository
-from radar.discovery.base import DiscoveryProvider, ImportReport, ImportRowResult, LeadCandidate
+from radar.discovery.base import (
+    DiscoveryProvider,
+    DiscoveryQuery,
+    ImportReport,
+    ImportRowResult,
+    LeadCandidate,
+)
 from radar.discovery.deduplication import check_duplicate
 from radar.discovery.manual_import import validate_and_normalize_lead
 from radar.utils.logging import get_logger
@@ -67,10 +73,15 @@ EXPORT_COLUMNS: list[str] = [
     "contact_role",
     "source_url",
     "source_type",
+    "discovery_query",
     "qualification_score",
+    "priority_tier",
     "qualification_status",
+    "contact_verification_status",
+    "email_source_url",
     "lifecycle_status",
     "research_status",
+    "research_summary",
     "last_contacted_at",
     "discovered_at",
     "is_demo",
@@ -295,7 +306,7 @@ class CsvDiscoveryProvider(DiscoveryProvider):
     def provider_name(self) -> str:
         return "csv_import"
 
-    def discover(self, **kwargs: Any) -> list[LeadCandidate]:
+    def discover(self, query: DiscoveryQuery) -> list[LeadCandidate]:
         text = _decode_csv_bytes(self._content)
         reader = csv.DictReader(io.StringIO(text))
         headers = [h.strip() for h in (reader.fieldnames or []) if h is not None]
@@ -305,13 +316,20 @@ class CsvDiscoveryProvider(DiscoveryProvider):
             else build_column_mapping(headers)
         )
         candidates: list[LeadCandidate] = []
+        limit = int(query.max_records or 0)
         for raw_row in reader:
+            if limit and len(candidates) >= limit:
+                break
             row_map = {k.strip(): (v or "") for k, v in raw_row.items() if k is not None}
             if not any(v.strip() for v in row_map.values()):
                 continue
             payload = {
                 field: row_map[col] for field, col in mapping.items() if col and col in row_map
             }
+            if query.industry and not payload.get("industry"):
+                payload["industry"] = query.industry
+            if query.location and not payload.get("city"):
+                payload["city"] = query.location
             candidate, errors, _ = validate_and_normalize_lead(
                 payload,
                 default_industry=self._default_industry,
